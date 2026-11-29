@@ -1,0 +1,135 @@
+---
+layout: ../../layouts/ExperimentLayout.astro
+title: "Decoupled Agentic Tools with Model Context Protocol (MCP)"
+summary: "Refactoring hardcoded Python agent functions into a standalone MCP 2.x stdio server (mcp_server.py) and decoupled vLLM agent client (agent_client.py) with clean service boundaries and schema auto-discovery."
+date: "2026-11-29"
+order: 7
+tags: ["MCP", "Model Context Protocol", "vLLM", "Qwen2.5-3B", "PostgreSQL", "pgvector", "Agent Architecture"]
+highlights:
+  - label: "Protocol"
+    value: "MCP 2.x (stdio Transport)"
+  - label: "Architecture"
+    value: "Decoupled Server / Client"
+  - label: "Exposed Tools"
+    value: "search_docs & check_postgres_health"
+  - label: "Runtime Split"
+    value: "CPU Tool Server + GPU vLLM Client"
+---
+
+In Stages 1 and 2, `search_docs` and `check_postgres_health` were tightly coupled inside the same Python script as the **vLLM** generation loop. While functional for a single prototype, bundling tool execution with model orchestration creates three engineering bottlenecks:
+
+1. **Tightly Coupled Dependencies & Side Effects:** Importing retrieval modules directly into the agent loop pulls heavy ML libraries and risks executing top-level evaluation code unless explicitly guarded.
+2. **Hardcoded JSON Schemas:** Manually maintaining duplicate tool schemas inside the LLM prompt invites drift whenever function signatures or `enum` constraints change.
+3. **Single-Process Blast Radius:** A database driver crash or blocking I/O call inside a tool directly stalls the GPU inference process.
+
+To resolve this, the agentic stack was refactored into a **Model Context Protocol (MCP)** client-server architecture—separating domain service logic from the LLM reasoning loop over standard JSON-RPC `stdio` transport.
+
+---
+
+## 1. System Architecture: Service Layer vs. MCP Transport
+
+Instead of calling local Python functions directly, the agent client discovers available tools dynamically at startup via `session.list_tools()` and dispatches `<tool_call>` payloads across an isolated process boundary:
+
+```text
+┌─────────────────────────────────────────────────────────────────────────┐
+│  agent_client.py (GPU Inference & Orchestration Process)                │
+│  ├── Fast-Path Pooling (~39 ms) ──► Initial Top-3 Context               │
+│  ├── vLLM (Qwen2.5-3B-Instruct) ──► Emits <tool_call>{...}</tool_call>  │
+│  └── MCP ClientSession (stdio_client)                                   │
+└────────────────────────────────────┬────────────────────────────────────┘
+                                     │  JSON-RPC over stdin / stdout
+                                     ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│  mcp_server.py (Isolated MCP 2.x Tool Server Process)                   │
+│  ├── Auto-Generated Input Schemas (Type Hints + Docstrings)             │
+│  ├── @mcp.tool() search_docs(query, top_k) ──► services/retrieval.py    │
+│  └── @mcp.tool() check_postgres_health(service) ──► services/db_ops.py  │
+└────────────────────────────────────┬────────────────────────────────────┘
+                                     │
+                                     ▼
+                  PostgreSQL 17 (pgvector HNSW + GIN + pg_stat_activity)
+```
+
+### Key Architectural Boundaries
+- **Pure Service Modules (`services/`):** Database connection pooling, PostgreSQL hybrid RRF queries, and `pg_stat_activity` health checks live in standalone Python modules with zero MCP or vLLM imports—keeping them independently unit-testable.
+- **Thin MCP Blueprint (`mcp_server.py`):** Uses MCP 2.x (`MCPServer`) to wrap service functions with `@mcp.tool()`, automatically deriving JSON schemas from Python type annotations and docstrings.
+- **Protocol-Agnostic Client (`agent_client.py`):** Launches the server subprocess via `stdio_client`, converts MCP tool definitions into OpenAI/Hermes-compatible tool schemas for `Qwen2.5-3B-Instruct`, and routes tool calls via `await session.call_tool(name, arguments)`.
+
+---
+
+## 2. Implementation Details & Package Structure
+
+Organizing the repository under an explicit package root (`mcp_project/`) prevents relative import collisions when the MCP client spawns `mcp_server.py` as a child subprocess:
+
+```text
+mcp_project/
+├── services/
+│   ├── __init__.py
+│   ├── retrieval.py          # Hybrid HNSW + GIN RRF search & parent rollup
+│   └── db_health.py          # Live pg_stat_activity & max_connections checks
+├── mcp_server.py             # MCP 2.x server exposing @mcp.tool() endpoints
+└── agent_client.py           # vLLM client + stdio_client bounded multi-hop loop
+```
+
+### Server Blueprint (`mcp_server.py`)
+
+```python
+from typing import Literal
+from mcp.server.mcpserver import MCPServer
+from mcp_project.services.retrieval import query_hybrid_parents
+from mcp_project.services.db_health import get_postgres_health
+
+mcp = MCPServer("rag-ops-tools")
+
+@mcp.tool()
+def search_docs(query: str, top_k: int = 2) -> str:
+    """Search scientific abstracts using PostgreSQL hybrid semantic + lexical retrieval."""
+    return query_hybrid_parents(query=query, top_k=top_k)
+
+@mcp.tool()
+def check_postgres_health(
+    service: Literal["postgres-main", "postgres-replica"]
+) -> str:
+    """Check live connection health and active session counts for a PostgreSQL service."""
+    return get_postgres_health(service=service)
+
+if __name__ == "__main__":
+    mcp.run(transport="stdio")
+```
+
+### Client Subprocess Handshake (`agent_client.py`)
+
+```python
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+server_params = StdioServerParameters(
+    command="python",
+    args=["-m", "mcp_project.mcp_server"],
+)
+
+async with stdio_client(server_params) as (read, write):
+    async with ClientSession(read, write) as session:
+        await session.initialize()
+        tools_response = await session.list_tools()
+        # Dynamically inject tools_response.tools into Qwen2.5-3B-Instruct system prompt
+```
+
+---
+
+## 3. Migration Issues Resolved
+
+Moving from a single-script prototype to an isolated `stdio` subprocess exposed three environment and SDK integration issues:
+
+| Issue Encountered | Root Cause | Fix Applied |
+| :--- | :--- | :--- |
+| **MCP 2.x Import Error (`FastMCP`)** | Upgrading to MCP 2.x moved the server entrypoint from `mcp.server.fastmcp.FastMCP` to `MCPServer`. | Updated imports to `from mcp.server.mcpserver import MCPServer` and standardized server startup on `mcp.run(transport="stdio")`. |
+| **Subprocess `ModuleNotFoundError`** | Spawning `python mcp_server.py` directly set `sys.path[0]` to the inner script directory, breaking cross-module imports (`eval_pg_retrieval` / `services`). | Structured the codebase as an importable package (`mcp_project/`) and invoked the child process via `python -m mcp_project.mcp_server`. |
+| **Stdout Protocol Corruption** | Stray `print()` statements or library initialization logs written to `stdout` broke JSON-RPC framing over `stdio` transport. | Routed all server-side diagnostics to `stderr` (`logging` / `sys.stderr`) so `stdout` carries strictly valid MCP JSON-RPC messages. |
+
+---
+
+## 4. Verification & Takeaways
+
+- **Zero Schema Drift:** Adding `Literal["postgres-main", "postgres-replica"]` to `check_postgres_health` automatically generated the `"enum"` constraint in `session.list_tools()`, preserving Stage 2's hallucination guardrails without hand-written JSON schemas.
+- **Clean Reuse Across Interfaces:** Because `mcp_server.py` speaks standard MCP over `stdio`, the exact same retrieval and database telemetry tools can now be attached to IDE agents, CLI workflows, or larger vLLM models without duplicating backend code.
