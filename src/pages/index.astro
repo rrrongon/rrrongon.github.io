@@ -12,104 +12,579 @@ const experiments = Object.values(experimentModules)
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Rubayet Rahman Rongon — Systems & ML Infrastructure Portfolio</title>
+    <title>Rubayet Rahman Rongon — Systems &amp; ML Infrastructure</title>
     <style>
+      :root {
+        --bg: #ffffff;
+        --surface: #f8fafc;
+        --border: #e2e8f0;
+        --text: #0f172a;
+        --muted: #475569;
+        --accent: #2563eb;
+        --accent-soft: #eff6ff;
+        --code-bg: #f1f5f9;
+      }
+      * {
+        box-sizing: border-box;
+      }
       body {
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-        line-height: 1.6;
-        color: #0f172a;
-        max-width: 860px;
+        line-height: 1.65;
+        color: var(--text);
+        background: var(--bg);
+        max-width: 900px;
         margin: 0 auto;
-        padding: 3rem 1.5rem 5rem;
+        padding: 2.5rem 1.5rem 5rem;
       }
-      header {
-        border-bottom: 1px solid #e2e8f0;
-        padding-bottom: 1.75rem;
+
+      /* Top Navigation */
+      .top-nav {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 1px solid var(--border);
+        padding-bottom: 1rem;
         margin-bottom: 2.5rem;
+        font-size: 0.92rem;
+      }
+      .nav-brand {
+        font-weight: 700;
+        color: var(--text);
+        text-decoration: none;
+      }
+      .nav-links {
+        display: flex;
+        gap: 1.35rem;
+      }
+      .nav-links a {
+        color: var(--muted);
+        text-decoration: none;
+        font-weight: 500;
+      }
+      .nav-links a.active,
+      .nav-links a:hover {
+        color: var(--accent);
+      }
+
+      /* Introduction Hero */
+      .intro {
+        margin-bottom: 3rem;
+      }
+      .eyebrow {
+        display: inline-block;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: var(--accent);
+        background: var(--accent-soft);
+        padding: 0.2rem 0.6rem;
+        border-radius: 4px;
+        margin-bottom: 0.75rem;
       }
       h1 {
-        font-size: 2.1rem;
-        margin: 0 0 0.5rem;
-      }
-      .bio {
-        color: #475569;
-        font-size: 1.05rem;
-        margin: 0 0 1rem;
-      }
-      .links a {
-        color: #2563eb;
-        text-decoration: none;
-        margin-right: 1.25rem;
-        font-weight: 500;
-        font-size: 0.95rem;
-      }
-      h2 {
-        font-size: 1.35rem;
-        margin-bottom: 1.25rem;
-      }
-      .card {
-        display: block;
-        border: 1px solid #e2e8f0;
-        border-radius: 8px;
-        padding: 1.25rem 1.5rem;
-        margin-bottom: 1rem;
-        text-decoration: none;
-        color: inherit;
-        transition: border-color 0.15s ease, background 0.15s ease;
-      }
-      .card:hover {
-        border-color: #2563eb;
-        background: #f8fafc;
-      }
-      .card-title {
-        font-size: 1.15rem;
-        font-weight: 700;
-        color: #0f172a;
-        margin: 0 0 0.35rem;
-      }
-      .card-summary {
-        color: #475569;
-        font-size: 0.95rem;
+        font-size: 2.25rem;
+        line-height: 1.2;
         margin: 0 0 0.85rem;
+        letter-spacing: -0.02em;
+      }
+      .lead {
+        font-size: 1.08rem;
+        color: var(--muted);
+        margin: 0 0 1.25rem;
+        max-width: 740px;
+      }
+      .pillars {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 0.85rem;
+        margin: 1.5rem 0;
+      }
+      .pillar {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 0.9rem 1.1rem;
+      }
+      .pillar-title {
+        font-size: 0.88rem;
+        font-weight: 700;
+        color: var(--text);
+        margin-bottom: 0.2rem;
+      }
+      .pillar-desc {
+        font-size: 0.84rem;
+        color: var(--muted);
+        margin: 0;
+      }
+      .profile-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+        margin-top: 1.25rem;
+      }
+      .profile-links a {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0.45rem 0.9rem;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        color: var(--text);
+        text-decoration: none;
+        font-size: 0.88rem;
+        font-weight: 600;
+        background: var(--bg);
+        transition: border-color 0.15s ease, color 0.15s ease;
+      }
+      .profile-links a:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      /* Slideshow Section */
+      .showcase-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+        margin-bottom: 1rem;
+      }
+      .showcase-header h2 {
+        font-size: 1.35rem;
+        margin: 0;
+      }
+      .showcase-sub {
+        font-size: 0.88rem;
+        color: var(--muted);
+        margin: 0.15rem 0 0;
+      }
+      .controls {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+      .ctrl-btn {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        color: var(--text);
+        border-radius: 6px;
+        padding: 0.38rem 0.75rem;
+        font-size: 0.85rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: border-color 0.15s ease, color 0.15s ease;
+      }
+      .ctrl-btn:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      .carousel-shell {
+        position: relative;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: var(--bg);
+        overflow: hidden;
+        box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04);
+      }
+      .progress-track {
+        width: 100%;
+        height: 3px;
+        background: var(--surface);
+      }
+      .progress-fill {
+        height: 100%;
+        width: 0%;
+        background: var(--accent);
+        transition: width 0.1s linear;
+      }
+
+      .slides-viewport {
+        overflow: hidden;
+      }
+      .slides-track {
+        display: flex;
+        transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .slide {
+        flex: 0 0 100%;
+        padding: 1.75rem 2rem 1.85rem;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+      .slide-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        margin-bottom: 0.85rem;
+      }
+      .part-badge {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.78rem;
+        font-weight: 700;
+        color: var(--accent);
+        background: var(--accent-soft);
+        padding: 0.22rem 0.6rem;
+        border-radius: 4px;
+      }
+      .slide-date {
+        font-size: 0.82rem;
+        color: var(--muted);
+      }
+      .slide-title {
+        font-size: 1.42rem;
+        font-weight: 700;
+        line-height: 1.3;
+        margin: 0 0 0.65rem;
+        color: var(--text);
+      }
+      .slide-title a {
+        color: inherit;
+        text-decoration: none;
+      }
+      .slide-title a:hover {
+        color: var(--accent);
+      }
+      .slide-summary {
+        color: var(--muted);
+        font-size: 0.98rem;
+        margin: 0 0 1.25rem;
+      }
+
+      /* Key Metrics Preview inside Slide */
+      .slide-metrics {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 0.65rem;
+        margin-bottom: 1.35rem;
+      }
+      .metric-box {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 0.6rem 0.8rem;
+      }
+      .metric-label {
+        font-size: 0.7rem;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--muted);
+      }
+      .metric-val {
+        font-size: 0.95rem;
+        font-weight: 700;
+        color: var(--text);
+        margin-top: 0.1rem;
+      }
+
+      .slide-footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 1rem;
+        padding-top: 1.1rem;
+        border-top: 1px solid var(--border);
       }
       .tags {
         display: flex;
         flex-wrap: wrap;
-        gap: 0.45rem;
+        gap: 0.4rem;
       }
       .tag {
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        font-size: 0.78rem;
-        background: #f1f5f9;
+        font-size: 0.75rem;
+        background: var(--code-bg);
         color: #334155;
         padding: 0.15rem 0.5rem;
         border-radius: 4px;
       }
+      .read-cta {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        background: var(--accent);
+        color: #ffffff;
+        text-decoration: none;
+        font-size: 0.88rem;
+        font-weight: 600;
+        padding: 0.5rem 1rem;
+        border-radius: 6px;
+        white-space: nowrap;
+        transition: background 0.15s ease;
+      }
+      .read-cta:hover {
+        background: #1d4ed8;
+      }
+
+      /* Dots & Quick Chapter Index */
+      .dots-bar {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.85rem;
+        background: var(--surface);
+        border-top: 1px solid var(--border);
+      }
+      .dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 999px;
+        border: none;
+        background: #cbd5e1;
+        padding: 0;
+        cursor: pointer;
+        transition: width 0.25s ease, background 0.25s ease;
+      }
+      .dot.active {
+        width: 26px;
+        background: var(--accent);
+      }
+
+      .chapter-index {
+        margin-top: 2rem;
+      }
+      .chapter-index-title {
+        font-size: 0.82rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--muted);
+        margin-bottom: 0.65rem;
+        font-weight: 700;
+      }
+      .chapter-list {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 0.5rem;
+      }
+      .chapter-link {
+        display: flex;
+        align-items: baseline;
+        gap: 0.55rem;
+        padding: 0.55rem 0.75rem;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        text-decoration: none;
+        color: var(--text);
+        font-size: 0.88rem;
+        transition: border-color 0.15s ease, background 0.15s ease;
+      }
+      .chapter-link:hover,
+      .chapter-link.active-chapter {
+        border-color: var(--accent);
+        background: var(--surface);
+      }
+      .chapter-num {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.78rem;
+        font-weight: 700;
+        color: var(--accent);
+      }
+
+      @media (max-width: 600px) {
+        .slide {
+          padding: 1.25rem;
+        }
+        h1 {
+          font-size: 1.8rem;
+        }
+      }
     </style>
   </head>
   <body>
-    <header>
-      <h1>Rubayet Rahman Rongon</h1>
-      <p class="bio">
-        Systems &amp; ML Infrastructure Engineer — LLM inference serving, KV-cache management, hybrid vector retrieval, and high-throughput data pipelines.
-      </p>
-      <div class="links">
-        <a href="https://github.com/rrrongon">GitHub</a>
-        <a href="https://orcid.org/0009-0001-7827-7697">ORCID</a>
+    <nav class="top-nav" aria-label="Primary navigation">
+      <a href="/" class="nav-brand">Rubayet Rahman Rongon</a>
+      <div class="nav-links">
+        <a href="/" class="active">Introduction &amp; Systems</a>
+        <a href="/creative">Creative Studio</a>
       </div>
-    </header>
+    </nav>
 
-    <main>
-      <h2>Experimental Benchmarks &amp; Architecture Deep Dives</h2>
-      {experiments.map((exp) => (
-        <a class="card" href={exp.url}>
-          <div class="card-title">{exp.title}</div>
-          <p class="card-summary">{exp.summary}</p>
-          <div class="tags">
-            {exp.tags?.map((tag: string) => <span class="tag">{tag}</span>)}
+    <!-- Introduction Section -->
+    <section class="intro">
+      <span class="eyebrow">Ph.D. Candidate in Computer Science · Systems &amp; ML Infrastructure</span>
+      <h1>Hi, I’m Rubayet Rahman Rongon.</h1>
+      <p class="lead">
+        I build high-throughput LLM serving engines, KV-cache schedulers, and production retrieval systems. My work bridges GPU systems engineering and full-stack AI pipelines—from custom vLLM scheduling and PostgreSQL/pgvector hybrid search to decoupled MCP agent architectures.
+      </p>
+
+      <div class="pillars">
+        <div class="pillar">
+          <div class="pillar-title">LLM Inference &amp; KV-Cache Systems</div>
+          <p class="pillar-desc">Iteration-level token pacing, cross-precision KV-cache reuse, and GPU memory partitioning in vLLM &amp; PyTorch.</p>
+        </div>
+        <div class="pillar">
+          <div class="pillar-title">Hybrid Retrieval &amp; Grounded RAG</div>
+          <p class="pillar-desc">PostgreSQL 17 + pgvector (HNSW &amp; GIN), SHA-256 incremental indexing, citation verification, and span-level telemetry.</p>
+        </div>
+        <div class="pillar">
+          <div class="pillar-title">Agentic &amp; Distributed Pipelines</div>
+          <p class="pillar-desc">Model Context Protocol (MCP) tool servers, bounded multi-hop loops, and scalable Python/C++/SQL backends.</p>
+        </div>
+      </div>
+
+      <div class="profile-links">
+        <a href="https://github.com/rrrongon" target="_blank" rel="noopener noreferrer">GitHub (@rrrongon)</a>
+        <a href="https://orcid.org/0009-0001-7827-7697" target="_blank" rel="noopener noreferrer">ORCID Profile</a>
+        <a href="/creative">Personal Writings &amp; Art →</a>
+      </div>
+    </section>
+
+    <!-- Featured Write-Ups Auto-Slideshow -->
+    <section aria-label="Featured Engineering Deep Dives">
+      <div class="showcase-header">
+        <div>
+          <h2>Featured Architecture Write-Ups</h2>
+          <p class="showcase-sub">Auto-advancing series — hover to pause or click any write-up to open the full deep dive.</p>
+        </div>
+        <div class="controls">
+          <button type="button" class="ctrl-btn" id="prev-slide" aria-label="Previous write-up">← Prev</button>
+          <button type="button" class="ctrl-btn" id="next-slide" aria-label="Next write-up">Next →</button>
+        </div>
+      </div>
+
+      <div class="carousel-shell" id="carousel-shell">
+        <div class="progress-track">
+          <div class="progress-fill" id="progress-fill"></div>
+        </div>
+
+        <div class="slides-viewport">
+          <div class="slides-track" id="slides-track">
+            {experiments.map((exp, idx) => (
+              <article class="slide" data-index={idx}>
+                <div>
+                  <div class="slide-top">
+                    <span class="part-badge">
+                      WRITE-UP {String(idx + 1).padStart(2, "0")} / {String(experiments.length).padStart(2, "0")}
+                    </span>
+                    <span class="slide-date">{exp.date}</span>
+                  </div>
+
+                  <h3 class="slide-title">
+                    <a href={exp.url}>{exp.title}</a>
+                  </h3>
+                  <p class="slide-summary">{exp.summary}</p>
+
+                  {exp.highlights && (
+                    <div class="slide-metrics">
+                      {exp.highlights.map((item: { label: string; value: string }) => (
+                        <div class="metric-box">
+                          <div class="metric-label">{item.label}</div>
+                          <div class="metric-val">{item.value}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div class="slide-footer">
+                  <div class="tags">
+                    {exp.tags?.slice(0, 5).map((tag: string) => <span class="tag">{tag}</span>)}
+                  </div>
+                  <a href={exp.url} class="read-cta">Read Full Write-Up →</a>
+                </div>
+              </article>
+            ))}
           </div>
-        </a>
-      ))}
-    </main>
+        </div>
+
+        <div class="dots-bar" id="dots-bar" aria-label="Slide selector">
+          {experiments.map((exp, idx) => (
+            <button
+              type="button"
+              class={`dot ${idx === 0 ? "active" : ""}`}
+              data-slide={idx}
+              aria-label={`Show write-up ${idx + 1}: ${exp.title}`}
+            />
+          ))}
+        </div>
+      </div>
+
+      <!-- Direct Quick-Jump Directory -->
+      <div class="chapter-index">
+        <div class="chapter-index-title">Complete Series Directory (Click to Expand Any Page)</div>
+        <div class="chapter-list" id="chapter-list">
+          {experiments.map((exp, idx) => (
+            <a href={exp.url} class={`chapter-link ${idx === 0 ? "active-chapter" : ""}`} data-chapter={idx}>
+              <span class="chapter-num">{String(idx + 1).padStart(2, "0")}</span>
+              <span>{exp.title}</span>
+            </a>
+          ))}
+        </div>
+      </div>
+    </section>
+
+    <script>
+      const track = document.getElementById("slides-track") as HTMLElement | null;
+      const shell = document.getElementById("carousel-shell") as HTMLElement | null;
+      const progressFill = document.getElementById("progress-fill") as HTMLElement | null;
+      const dots = document.querySelectorAll<HTMLButtonElement>("#dots-bar .dot");
+      const chapters = document.querySelectorAll<HTMLElement>("#chapter-list .chapter-link");
+      const prevBtn = document.getElementById("prev-slide");
+      const nextBtn = document.getElementById("next-slide");
+
+      const totalSlides = dots.length;
+      const SLIDE_DURATION_MS = 6500;
+      const TICK_MS = 50;
+
+      let currentIndex = 0;
+      let elapsedMs = 0;
+      let isPaused = false;
+
+      function goToSlide(index: number) {
+        if (!track || totalSlides === 0) return;
+        currentIndex = (index + totalSlides) % totalSlides;
+        elapsedMs = 0;
+        track.style.transform = `translateX(-${currentIndex * 100}%)`;
+
+        dots.forEach((dot, i) => dot.classList.toggle("active", i === currentIndex));
+        chapters.forEach((ch, i) => ch.classList.toggle("active-chapter", i === currentIndex));
+        if (progressFill) progressFill.style.width = "0%";
+      }
+
+      prevBtn?.addEventListener("click", () => goToSlide(currentIndex - 1));
+      nextBtn?.addEventListener("click", () => goToSlide(currentIndex + 1));
+
+      dots.forEach((dot) => {
+        dot.addEventListener("click", () => {
+          const target = Number(dot.dataset.slide ?? 0);
+          goToSlide(target);
+        });
+      });
+
+      shell?.addEventListener("mouseenter", () => {
+        isPaused = true;
+      });
+      shell?.addEventListener("mouseleave", () => {
+        isPaused = false;
+      });
+      shell?.addEventListener("focusin", () => {
+        isPaused = true;
+      });
+      shell?.addEventListener("focusout", () => {
+        isPaused = false;
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowLeft") goToSlide(currentIndex - 1);
+        if (e.key === "ArrowRight") goToSlide(currentIndex + 1);
+      });
+
+      setInterval(() => {
+        if (isPaused || totalSlides <= 1) return;
+        elapsedMs += TICK_MS;
+        if (progressFill) {
+          progressFill.style.width = `${Math.min((elapsedMs / SLIDE_DURATION_MS) * 100, 100)}%`;
+        }
+        if (elapsedMs >= SLIDE_DURATION_MS) {
+          goToSlide(currentIndex + 1);
+        }
+      }, TICK_MS);
+    </script>
   </body>
 </html>
