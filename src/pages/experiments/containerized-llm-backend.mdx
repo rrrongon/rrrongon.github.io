@@ -1,0 +1,304 @@
+---
+layout: ../../layouts/ExperimentLayout.astro
+title: "Containerized Backend Infrastructure for LLM Tool and Retrieval Services"
+summary: "Designing, containerizing, and networking a FastAPI backend with PostgreSQL + pgvector and Redis over a shared external Docker network, with architectural planning for Microsoft Azure."
+date: "2026-12-04"
+order: 8
+tags: ["FastAPI", "PostgreSQL", "pgvector", "Redis", "Docker", "Docker Compose", "REST APIs"]
+highlights:
+  - label: "API & Pooling"
+    value: "FastAPI + Psycopg Pool"
+  - label: "Caching Layer"
+    value: "Redis Cache-Aside (60s TTL)"
+  - label: "Networking"
+    value: "Shared External Docker DNS"
+  - label: "Cloud Target"
+    value: "Microsoft Azure (Planned)"
+---
+
+**Technologies:** Python, FastAPI, PostgreSQL, `pgvector`, Redis, Docker, Docker Compose, REST APIs, Linux, SQL  
+**Project Focus:** Backend Engineering | Containerization | Data Persistence | Caching | Service Networking | Infrastructure Debugging  
+**Project Status:** Local containerized deployment operational; Microsoft Azure cloud deployment planned.
+
+---
+
+## 1. Executive Summary
+
+This project explores the design, implementation, and local deployment of a containerized backend infrastructure intended to support LLM applications, tool execution, and retrieval services. The primary objective was to move beyond standalone REST APIs and build operational experience managing multi-service backend infrastructure.
+
+The system integrates a Python **FastAPI** backend with **PostgreSQL** for persistent data storage and **Redis** for caching. **Docker** provides application packaging and execution isolation, while **Docker Compose** manages deployment configuration. Rather than duplicating existing database and cache instances, the final architecture integrated the new FastAPI container into an already-running PostgreSQL/`pgvector` and Redis environment via a shared external Docker network.
+
+### Key Accomplishments
+- Developed a FastAPI backend structure for LLM tool execution records.
+- Designed PostgreSQL-backed persistence and Redis cache-aside access patterns.
+- Explored database connection pooling, concurrent request contention, and cache consistency.
+- Built a layered, non-root Docker image for the backend application.
+- Configured a multi-service environment using Docker Compose and external Docker networking.
+- Diagnosed and resolved Compose validation errors, startup path failures, port-mapping confusion, and `localhost` container isolation issues.
+- Established an operational local containerized backend environment and began architectural planning for Microsoft Azure.
+
+---
+
+## 2. Problem Statement & Motivation
+
+### 2.1 Background
+Modern LLM applications rely on external backend services rather than performing every operation inside a single model inference process. An LLM-powered assistant frequently needs to:
+
+1. Retrieve earlier conversation history.
+2. Execute a search or retrieval tool.
+3. Access structured records stored in a database.
+4. Reuse previously computed results.
+5. Store tool-execution metadata.
+6. Return structured results to an agent.
+
+### 2.2 Initial Scenario
+Consider an LLM agent querying execution metadata for a retrieval operation (`GET /tool-calls/42`):
+
+```json
+{
+  "id": 42,
+  "tool_name": "search_context",
+  "duration_ms": 128,
+  "status": "success"
+}
+```
+
+Storing this state in an in-memory Python dictionary breaks down across five operational dimensions:
+
+1. **Lack of Persistence:** In-process memory disappears whenever the application restarts.
+2. **Multiple Application Replicas:** Independent FastAPI worker processes maintain isolated memory, preventing replicas from sharing newly written records.
+3. **Repeated Database Access:** Frequent reads for hot records generate redundant PostgreSQL queries, consuming connections and adding retrieval overhead.
+4. **Deployment Inconsistency:** Differences in Python packages, database drivers, environment variables, and running services cause drift across machines.
+5. **Service Connectivity:** Separating the API, PostgreSQL, and Redis into distinct containers requires consistent service discovery and network routing.
+
+### 2.3 Project Objective
+Establish a reusable backend foundation combining **FastAPI** (HTTP request handling), **PostgreSQL** (authoritative structured persistence), **Redis** (low-latency caching), **Psycopg connection pooling**, and **Docker / Docker Compose** (reproducible packaging and inter-container networking).
+
+---
+
+## 3. System Architecture
+
+### 3.1 High-Level Design
+
+```text
+            Client / LLM Agent
+                    │
+                    │ HTTP
+                    ▼
+          ┌─────────────────────┐
+          │      FastAPI        │
+          │   Backend Service   │
+          │                     │
+          │ Request Validation  │
+          │ Business Logic      │
+          │ Cache-Aside Logic   │
+          └──────────┬──────────┘
+                     │
+             ┌───────┴───────┐
+             │               │
+             ▼               ▼
+       ┌───────────┐   ┌──────────────┐
+       │   Redis   │   │  PostgreSQL  │
+       │           │   │  + pgvector  │
+       │ Cache     │   │              │
+       │ Entries   │   │ Persistent   │
+       │           │   │ Records      │
+       └───────────┘   └──────────────┘
+             Shared Docker Network
+```
+
+### 3.2 Component Responsibilities
+
+| Component | Responsibility |
+| :--- | :--- |
+| **FastAPI** | Provides HTTP endpoints, Pydantic input validation, and application logic |
+| **PostgreSQL** | Maintains authoritative persistent application records |
+| **`pgvector`** | Exposes vector-database capabilities for retrieval workloads |
+| **Redis** | Stores reusable application entries in a shared low-latency cache |
+| **Psycopg** | Provides PostgreSQL connectivity and connection pooling |
+| **Docker** | Packages and executes the FastAPI backend in an isolated container |
+| **Docker Compose** | Defines service configuration, environment variables, and container startup |
+| **Docker Bridge Network** | Enables container-to-container communication and DNS service discovery |
+
+PostgreSQL acts as the authoritative source of truth, while Redis serves as a reconstructable cache layer that can safely expire, invalidate, or evict entries under memory pressure.
+
+---
+
+## 4. Implementation Work
+
+### 4.1 Backend API Development
+To separate transport-level HTTP routing from database access and cache management, the FastAPI service was structured around tool-execution endpoints (`GET /health`, `GET /tool-calls/{tool_id}`, `GET /tool-calls?status=failed`, `POST /tool-calls`, and `PATCH /tool-calls/{tool_id}`—used to explore request patterns across path/query parameters, Pydantic validation, error codes, PostgreSQL reads, and Redis caching):
+
+```text
+HTTP Request ──► FastAPI Routing ──► Input Validation ──► Application Logic ──► Redis / PostgreSQL ──► JSON Response
+```
+
+### 4.2 PostgreSQL Persistence & Connection Pooling
+A relational schema with data-integrity constraints replaced process-local state:
+
+```sql
+CREATE TABLE tool_calls (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    tool_name TEXT NOT NULL,
+    duration_ms INTEGER NOT NULL
+        CHECK (duration_ms >= 0),
+    status TEXT NOT NULL
+);
+```
+
+Database connections were managed with `psycopg_pool.ConnectionPool` to avoid per-request TCP/authentication handshake overhead:
+
+```python
+from psycopg_pool import ConnectionPool
+
+pool = ConnectionPool(
+    conninfo=DB_URL,
+    min_size=1,
+    max_size=4,
+    open=False,
+)
+```
+
+- **Concurrency & Contention Analysis:** Across multiple replicas (for example, 4 API replicas × 5 pooled connections = 20 concurrent database sessions), connection limits govern request queueing, pool acquisition latency, and tail latency. Atomic SQL updates were also examined to prevent lost updates under concurrent writes.
+
+### 4.3 Redis Integration & Cache-Aside Pattern
+Read endpoints follow a **cache-aside** pattern with a **60-second TTL** and automatic fallback to PostgreSQL if Redis is unreachable:
+
+```text
+         GET /tool-calls/42
+                  │
+                  ▼
+             Redis GET
+                  │
+           ┌──────┴──────┐
+           │             │
+          HIT           MISS
+           │             │
+           ▼             ▼
+      Return Data    PostgreSQL
+                         │
+                         ▼
+                    Read Record
+                         │
+                         ▼
+                    Redis SET (TTL=60s)
+                         │
+                         ▼
+                    Return Data
+```
+
+- **Cache Consistency & Invalidations:** To prevent stale reads when PostgreSQL updates before TTL expiration (`PostgreSQL: success` vs. `Redis: pending`), a **delete-on-write** invalidation flow (`Update PostgreSQL -> Commit -> Delete Redis Key`) was introduced. Additional design analysis covered versioned cache keys (mitigating stale reader repopulation races), LRU/LFU eviction under memory limits, and cache stampede prevention.
+
+---
+
+## 5. Docker Containerization
+
+### 5.1 Layered Dockerfile & Build Efficiency
+A lightweight Python image was built with an unprivileged application user and `.dockerignore` exclusions:
+
+```text
+/app/
+├── main.py
+├── db.py
+├── cache.py
+└── requirements.txt
+```
+
+Copying `requirements.txt` and running `pip install` before copying application source files enabled Docker to reuse cached dependency layers (`CACHED WORKDIR /app`, `CACHED COPY requirements.txt .`, `CACHED RUN pip install ...`) during iterative code edits.
+
+### 5.2 Image Build vs. Process Lifecycle
+Container execution was validated across five distinct lifecycle checkpoints: building the image, creating the container, starting the main process, keeping the server process alive, and verifying HTTP readiness.
+
+---
+
+## 6. Multi-Container Infrastructure & Shared Networking
+
+### 6.1 Discovering & Reusing Existing Services
+Initial Compose drafts defined standalone `api`, `db`, and `redis` services. Inspecting the host with `docker ps`, `docker network ls`, and `docker inspect` revealed that PostgreSQL and Redis were already running on the user-defined network `vllm-retrieval-eval_default`:
+
+| Container | Image | Network Alias & Internal Port |
+| :--- | :--- | :--- |
+| `vllm_pgvector` | `pgvector/pgvector:pg17` | `postgres:5432` |
+| `vllm-retrieval-eval-redis-1` | `redis:8-alpine` | `redis:6379` |
+
+### 6.2 External Network Integration & Configuration
+Rather than provisioning duplicate containers and conflicting host ports, the FastAPI service was attached directly to `vllm-retrieval-eval_default` and configured via environment variables using Docker's internal DNS aliases:
+
+```text
+┌────────────────────────────────────────────────────┐
+│        Network: vllm-retrieval-eval_default        │
+│                                                    │
+│   ┌──────────────────────┐                         │
+│   │ FastAPI Container    │                         │
+│   │ llm-tool-service-api │                         │
+│   └──────────┬───────────┘                         │
+│              │                                     │
+│      ┌───────┴───────┐                             │
+│      │               │                             │
+│      ▼               ▼                             │
+│ ┌────────────┐  ┌────────────────┐                 │
+│ │ PostgreSQL │  │     Redis      │                 │
+│ │ postgres   │  │     redis      │                 │
+│ │ :5432      │  │     :6379      │                 │
+│ └────────────┘  └────────────────┘                 │
+└────────────────────────────────────────────────────┘
+```
+
+```yaml
+environment:
+  DB_URL: postgresql://<user>:<password>@postgres:5432/<database>
+  REDIS_URL: redis://redis:6379/0
+```
+
+---
+
+## 7. Major Technical Challenges & Resolutions
+
+| Challenge | Observed Symptom | Root Cause | Resolution & Engineering Lesson |
+| :--- | :--- | :--- | :--- |
+| **1. Invalid Compose Dependency Condition** | Compose validation failed on `condition: service_health`. | Typo in the Compose health condition keyword and mismatched health-check credentials. | Corrected to `condition: service_healthy` and aligned health-check user/database parameters. Validate Compose specs before debugging runtime code. |
+| **2. Host vs. Internal Port Confusion** | Configured custom mappings (`"4321:4321"`) while PostgreSQL listened internally on `5432`. | Conflated host-published ports with internal container-network ports. | Standardized internal traffic on `postgres:5432` and `redis:6379`. Services on the same Docker network communicate over internal ports regardless of host bindings. |
+| **3. Duplicate Database & Cache Services** | Redundant Postgres/Redis containers caused port and resource overlap. | Provisioned new services without auditing existing host containers. | Inspected `vllm-retrieval-eval_default` and attached the FastAPI service to the existing external network. |
+| **4. Immediate Container Exit (`Exited (1)`)** | Image built cleanly, but `llm-tool-service-api-1` exited immediately with `Path does not exist main.py`. | `WORKDIR`, `COPY` destination, and FastAPI startup path did not align inside the image. | Aligned container directory paths and startup command; confirmed that image build success does not guarantee runtime readiness. |
+| **5. Hardcoded `localhost` DB Connection** | Connection failed inside the container when pointing to `localhost:5432`. | Inside a container, `localhost` resolves to the container's own loopback interface, not sibling containers. | Replaced hardcoded `localhost` strings with environment-driven Docker DNS aliases (`postgres`, `redis`). |
+
+---
+
+## 8. End-to-End Engineering Workflow
+
+```text
+1. Define LLM backend requirements ──► 2. FastAPI structure ──► 3. PostgreSQL persistence
+       ──► 4. Psycopg connection pooling ──► 5. Redis cache-aside ──► 6. Layered Dockerfile
+       ──► 7. Build image & Compose spec ──► 8. Inspect existing Docker network
+       ──► 9. Attach external Postgres/Redis ──► 10. Debug runtime paths & DNS ──► 11. Local deployment
+```
+
+---
+
+## 9. Current Status, Scope Boundaries & Next Phase (Azure)
+
+### 9.1 Completed Milestones vs. Unbenchmarked Scope
+- **Operational:** FastAPI backend structure, PostgreSQL persistence + `ConnectionPool`, Redis cache-aside logic, layered Docker image build, external Docker network integration (`vllm-retrieval-eval_default`), and local containerized deployment.
+- **Architectural Study (Not Yet Load-Tested):** Connection-pool saturation under high replica counts, stale-cache race conditions, eviction policies, and tail-latency contention were analyzed architecturally without claiming formal throughput benchmarks.
+- **Remaining Production Hardening:** Automated schema migrations (Alembic), versioned cache keys, authentication/RBAC, secret management, automated integration tests, distributed tracing, and cloud autoscaling.
+
+### 9.2 Planned Microsoft Azure Migration Architecture
+
+| Azure Service | Intended Responsibility |
+| :--- | :--- |
+| **Azure Container Registry (ACR)** | Store and distribute versioned FastAPI container images |
+| **Azure Container Apps** | Host and autoscale the stateless FastAPI backend |
+| **Azure Database for PostgreSQL** | Managed persistent relational + `pgvector` storage |
+| **Azure Managed Redis** | Managed low-latency shared caching layer |
+| **Azure Monitor / Application Insights** | Centralized logs, metrics, and distributed tracing |
+| **Azure Virtual Network & Managed Identities** | Private service connectivity and secretless authentication |
+
+---
+
+## 10. Key Engineering Takeaways
+
+1. **A built image is not a running service:** Container lifecycle inspection (`docker compose ps -a` and container logs) is essential to separate build-time success from runtime path or initialization failures.
+2. **Network boundaries define `localhost`:** Containerized services must rely on DNS service aliases and internal listening ports rather than host loopback addresses.
+3. **Separate stateless compute from stateful storage:** Containers can be rebuilt and redeployed independently while PostgreSQL volumes preserve authoritative data.
+4. **Caching trades simplicity for consistency:** Redis reduces database read load, but TTLs, write invalidation, and concurrent repopulation races require explicit handling.
+5. **Externalize configuration via environment variables:** Decoupling connection strings from application code keeps the same Docker image portable from local Compose networks to Microsoft Azure.
